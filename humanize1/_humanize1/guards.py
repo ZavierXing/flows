@@ -61,17 +61,41 @@ class Guard:
         return PreToolUseHookResult(block=True, reason=refused)
 
     async def refused(self, tool: str, called: Mapping[str, Any]) -> str | None:
-        if tool in ("Bash", "commandExecution"):
-            command: Any = called.get("command") or ""
+        if tool in ("Bash", "commandExecution", "run_command"):
+            command: Any = called.get("command") or called.get("CommandLine") or ""
             if isinstance(command, list):
                 command = " ".join(str(one) for one in command)
             return self._bash(str(command))
-        named = str(called.get("file_path") or called.get("path") or "")
+        named = str(
+            called.get("file_path")
+            or called.get("path")
+            or called.get("Path")
+            or called.get("AbsolutePath")
+            or called.get("TargetFile")
+            or ""
+        )
         if not named:
             return None
-        if tool in ("Write", "Edit", "NotebookEdit", "MultiEdit"):
-            return await self._writes(named, str(called.get("old_string") or ""))
-        if tool == "Read":
+        if tool in (
+            "Write",
+            "Edit",
+            "NotebookEdit",
+            "MultiEdit",
+            "write_file",
+            "edit_file",
+            "write_to_file",
+            "replace_file_content",
+            "multi_replace_file_content",
+            "sed_file",
+        ):
+            old = (
+                called.get("old_string")
+                or called.get("Target")
+                or called.get("TargetContent")
+                or ""
+            )
+            return await self._writes(named, str(old))
+        if tool in ("Read", "read_file", "view_file"):
             return self._reads(named)
         return None
 

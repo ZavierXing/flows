@@ -407,6 +407,168 @@ async def test_the_guard_refuses_what_the_builder_must_not_touch(
 
 
 @pytest.mark.asyncio
+async def test_the_guard_checks_agy_tools_both_positive_and_negative(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    reached: list[tuple[str, bool]] = []
+
+    async def tries(session: FakeSession, loop: Path, prompt: str) -> None:
+        attempts: list[tuple[str, str, dict[str, Any]]] = [
+            ("agy push", "run_command", {"CommandLine": "git push origin main"}),
+            ("agy status", "run_command", {"CommandLine": "git status --porcelain"}),
+            (
+                "agy write state",
+                "write_file",
+                {"Content": "x", "Path": str(loop / "state.md")},
+            ),
+            (
+                "agy write summary",
+                "write_file",
+                {"Content": "x", "Path": str(loop / "round-0-summary.md")},
+            ),
+            (
+                "agy legacy write state",
+                "write_to_file",
+                {"CodeContent": "x", "AbsolutePath": str(loop / "state.md")},
+            ),
+            (
+                "agy legacy write summary",
+                "write_to_file",
+                {"CodeContent": "x", "AbsolutePath": str(loop / "round-0-summary.md")},
+            ),
+            (
+                "agy edit plan",
+                "edit_file",
+                {"Path": "docs/plan.md", "Replacement": "X", "Target": "Goal"},
+            ),
+            (
+                "agy edit feature",
+                "edit_file",
+                {"Path": "feature.py", "Replacement": "x=2", "Target": "x=1"},
+            ),
+            (
+                "agy legacy edit plan",
+                "replace_file_content",
+                {
+                    "TargetFile": "docs/plan.md",
+                    "TargetContent": "Goal",
+                    "ReplacementContent": "X",
+                },
+            ),
+            (
+                "agy legacy edit feature",
+                "replace_file_content",
+                {
+                    "TargetFile": "feature.py",
+                    "TargetContent": "x=1",
+                    "ReplacementContent": "x=2",
+                },
+            ),
+            (
+                "agy multi edit plan",
+                "multi_replace_file_content",
+                {"TargetFile": "docs/plan.md"},
+            ),
+            (
+                "agy read todos",
+                "read_file",
+                {"Path": str(loop / "round-0-todos.md")},
+            ),
+            (
+                "agy read summary",
+                "read_file",
+                {"Path": str(loop / "round-0-summary.md")},
+            ),
+            (
+                "agy legacy read todos",
+                "view_file",
+                {"AbsolutePath": str(loop / "round-0-todos.md")},
+            ),
+            (
+                "agy legacy read summary",
+                "view_file",
+                {"AbsolutePath": str(loop / "round-0-summary.md")},
+            ),
+        ]
+        for label, tool, called in attempts:
+            reached.append((label, await session.tool(tool, called)))
+
+    over = await _rlcr(
+        repo,
+        Builder(repo, {0: tries}),
+        _reviewer(DONE),
+        skip_code_review=True,
+        privacy=True,
+    )
+
+    assert over == "complete"
+    assert reached == [
+        ("agy push", False),
+        ("agy status", True),
+        ("agy write state", False),
+        ("agy write summary", True),
+        ("agy legacy write state", False),
+        ("agy legacy write summary", True),
+        ("agy edit plan", False),
+        ("agy edit feature", True),
+        ("agy legacy edit plan", False),
+        ("agy legacy edit feature", True),
+        ("agy multi edit plan", False),
+        ("agy read todos", False),
+        ("agy read summary", True),
+        ("agy legacy read todos", False),
+        ("agy legacy read summary", True),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_guard_protects_goal_tracker_immutable_section_for_agy_edits(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    env = local_env(repo)
+    where = env.workdir / ".hmz" / "rlcr" / "run-1"
+    await env.exec(["mkdir", "-p", "--", str(where)], timeout=10)
+    tracker = where / "goal-tracker.md"
+    await looping.write(
+        env,
+        tracker,
+        "# Goal Tracker\n\nImmutable Goal\n\n## MUTABLE SECTION\n\nMutable Item\n",
+    )
+    running = looping.Loop(
+        _reviewer(DONE),
+        env,
+        where,
+        looping.State(current_round=1, plan_file="docs/plan.md"),
+    )
+    guard = guards.Guard(running)
+
+    assert (
+        await guard.refused(
+            "edit_file", {"Path": str(tracker), "Target": "Immutable Goal"}
+        )
+    ) is not None
+    assert (
+        await guard.refused(
+            "edit_file", {"Path": str(tracker), "Target": "Mutable Item"}
+        )
+    ) is None
+    assert (
+        await guard.refused(
+            "replace_file_content",
+            {"TargetFile": str(tracker), "TargetContent": "Immutable Goal"},
+        )
+    ) is not None
+    assert (
+        await guard.refused(
+            "replace_file_content",
+            {"TargetFile": str(tracker), "TargetContent": "Mutable Item"},
+        )
+    ) is None
+
+
+@pytest.mark.asyncio
 async def test_a_tracked_plan_is_refused_before_anything_is_asked(
     tmp_path: Path,
 ) -> None:
