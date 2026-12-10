@@ -23,6 +23,7 @@ __all__ = [
     "LARGE_FILES",
     "MAINLINE_DRIFT_STOP",
     "MAINLINE_VERDICT_MISSING",
+    "PATCH_UNREADABLE",
     "PLAN_BACKUP_PROTECTED",
     "PLAN_FILE_DELETED",
     "PLAN_FILE_MODIFIED",
@@ -440,6 +441,14 @@ modified.
 This backup ensures plan integrity throughout the session.
 
 If you need to reference the plan, read it instead of modifying it."""
+
+PATCH_UNREADABLE = """# Patch Could Not Be Read
+
+The `patch` tool was called with a patch whose file headers could not be read, so this guard \
+cannot tell which files it would add, update, delete or move.
+
+Use `write` or `edit` instead, naming the file in `path`, or send a patch whose hunks open \
+with `*** Add File:`, `*** Update File:` or `*** Delete File:`."""
 
 WRONG_ROUND_NUMBER = """# Wrong Round Number
 

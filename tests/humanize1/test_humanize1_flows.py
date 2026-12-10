@@ -13,7 +13,10 @@ from hmz.flows import (
     FlowNotFound,
     Outworlder,
     PermissionRequestHookAgentMixin,
+    ScratchDirEnvMixin,
     ShellEnvMixin,
+    SubdirEnvMixin,
+    TemporaryClonedDirEnvMixin,
 )
 from hmz.runtime.flowing.engine import load_flow
 from hmz.runtime.flowing.environments import local_env
@@ -241,7 +244,15 @@ def test_each_flow_declares_the_pinned_interface(name: str) -> None:
     (workspace,) = declared.envs
     assert workspace.name == "workspace"
     assert workspace.auto
-    assert workspace.capabilities == frozenset({ShellEnvMixin, FilesEnvMixin})
+    assert workspace.capabilities == frozenset(
+        {
+            ShellEnvMixin,
+            FilesEnvMixin,
+            SubdirEnvMixin,
+            ScratchDirEnvMixin,
+            TemporaryClonedDirEnvMixin,
+        }
+    )
     params, fields = pinned["params"]
     assert declared.params.__name__ == params
     assert list(declared.params.model_fields) == fields

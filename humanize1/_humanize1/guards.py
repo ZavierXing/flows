@@ -61,11 +61,30 @@ class Guard:
         return PreToolUseHookResult(block=True, reason=refused)
 
     async def refused(self, tool: str, called: Mapping[str, Any]) -> str | None:
-        if tool in ("Bash", "commandExecution", "run_command"):
+        if tool in ("Bash", "commandExecution", "run_command", "shell"):
             command: Any = called.get("command") or called.get("CommandLine") or ""
             if isinstance(command, list):
                 command = " ".join(str(one) for one in command)
             return self._bash(str(command))
+        # `patch` has no path field; its text names every file it touches. This branch must
+        # run before the `named` check below, which would otherwise return None.
+        if tool == "patch":
+            hunks = _patch_paths(str(called.get("patchText") or ""))
+            if not hunks:
+                return blocks.PATCH_UNREADABLE
+            for source, destination in hunks:
+                if destination is not None:
+                    # A move deletes `source`. Judging only the destination would let
+                    # `*** Update File: /…/round-1-summary.md` + `*** Move to: notes.md`
+                    # carry the round's work away under a harmless name, so the source is
+                    # judged exactly like a shell word that names it.
+                    refused = self._reserved(source)
+                    if refused is not None:
+                        return refused
+                refused = await self._writes(destination or source, "")
+                if refused is not None:
+                    return refused
+            return None
         named = str(
             called.get("file_path")
             or called.get("path")
@@ -81,6 +100,8 @@ class Guard:
             "Edit",
             "NotebookEdit",
             "MultiEdit",
+            "write",
+            "edit",
             "write_file",
             "edit_file",
             "write_to_file",
@@ -90,12 +111,13 @@ class Guard:
         ):
             old = (
                 called.get("old_string")
+                or called.get("oldString")
                 or called.get("Target")
                 or called.get("TargetContent")
                 or ""
             )
             return await self._writes(named, str(old))
-        if tool in ("Read", "read_file", "view_file"):
+        if tool in ("Read", "read", "read_file", "view_file"):
             return self._reads(named)
         return None
 
@@ -195,35 +217,41 @@ class Guard:
         if _PUSH.search(command) and not self._loop.state.push_every_round:
             return blocks.GIT_PUSH
         for word in _touched(command):
-            base = word.rsplit("/", 1)[-1]
-            if base in (
-                "state.md",
-                "finalize-state.md",
-                "methodology-analysis-state.md",
-            ):
-                return blocks.STATE_FILE_MODIFICATION
-            if base == "plan.md" and ".hmz/rlcr/" in word:
-                return blocks.PLAN_BACKUP_PROTECTED
-            if base == "goal-tracker.md":
-                return render(
-                    blocks.GOAL_TRACKER_BASH_WRITE, CORRECT_PATH=self._loop.tracker
-                )
-            found = _ROUND.search(base)
-            if found is None:
-                continue
-            kind = found.group(2).lower()
-            if kind == "todos":
-                return blocks.TODOS_FILE_ACCESS
-            if kind == "prompt":
-                return blocks.PROMPT_FILE_WRITE
-            return render(
-                blocks.ROUND_CONTRACT_BASH_WRITE
-                if kind == "contract"
-                else blocks.SUMMARY_BASH_WRITE,
-                CORRECT_PATH=self._loop.where
-                / f"round-{self._loop.state.current_round}-{kind}.md",
-            )
+            refused = self._reserved(word)
+            if refused is not None:
+                return refused
         return None
+
+    def _reserved(self, word: str) -> str | None:
+        """Why one word naming a path must not be touched, or None where it may."""
+        base = word.rsplit("/", 1)[-1]
+        if base in (
+            "state.md",
+            "finalize-state.md",
+            "methodology-analysis-state.md",
+        ):
+            return blocks.STATE_FILE_MODIFICATION
+        if base == "plan.md" and ".hmz/rlcr/" in word:
+            return blocks.PLAN_BACKUP_PROTECTED
+        if base == "goal-tracker.md":
+            return render(
+                blocks.GOAL_TRACKER_BASH_WRITE, CORRECT_PATH=self._loop.tracker
+            )
+        found = _ROUND.search(base)
+        if found is None:
+            return None
+        kind = found.group(2).lower()
+        if kind == "todos":
+            return blocks.TODOS_FILE_ACCESS
+        if kind == "prompt":
+            return blocks.PROMPT_FILE_WRITE
+        return render(
+            blocks.ROUND_CONTRACT_BASH_WRITE
+            if kind == "contract"
+            else blocks.SUMMARY_BASH_WRITE,
+            CORRECT_PATH=self._loop.where
+            / f"round-{self._loop.state.current_round}-{kind}.md",
+        )
 
     def _at(self, named: str) -> PurePosixPath:
         where = PurePosixPath(named)
@@ -304,6 +332,31 @@ def _touched(command: str) -> list[str]:
             if not word.startswith("-") and ("/" in word or word.endswith(".md"))
         )
     return found
+
+
+_PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File:\s*(.+?)\s*$")
+_PATCH_MOVE = re.compile(r"^\*\*\* Move to:\s*(.+?)\s*$")
+
+
+def _patch_paths(patch: str) -> tuple[tuple[str, str | None], ...]:
+    """Each file a `patch` hunk touches, as `(source, destination | None)`.
+
+    opencode's `patch` tool takes the whole patch in `patchText`, with a header per hunk:
+    `*** Add File: <path>`, `*** Update File: <path>`, `*** Delete File: <path>`, and an
+    update may add `*** Move to: <path>`. A patch with no readable header answers `()`, and
+    the guard refuses it rather than letting it run unread.
+    """
+    hunks: list[tuple[str, str | None]] = []
+    for line in patch.splitlines():
+        found = _PATCH_FILE.match(line)
+        if found:
+            hunks.append((found.group(1), None))
+            continue
+        move = _PATCH_MOVE.match(line)
+        if move and hunks:
+            source, _ = hunks[-1]
+            hunks[-1] = (source, move.group(1))
+    return tuple(hunks)
 
 
 def _adds_everything(command: str) -> bool:

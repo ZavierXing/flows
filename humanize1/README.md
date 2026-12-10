@@ -98,9 +98,11 @@ line is not read.
 - **You are quizzed on the plan first,** if you are at the prompt: two questions the reviewer
   writes, to check you have read what is about to be built. Under `hmz exec` or `/afk` it is
   skipped.
-- **The builder must be `claude`, `codex`, `kimi` or `agy`.** The loop's guards, which keep the
-  builder from editing the plan or its own state, work by answering its permission requests
-  (emulated at `PreToolUse` on `agy`), and only those backends gate tools.
+- **The builder must be `claude`, `codex`, `kimi`, `agy` or `opencode`.** The loop's guards,
+  which keep the builder from editing the plan or its own state, work by answering its
+  permission requests (emulated at `PreToolUse` on `agy` and `opencode`), and only those
+  backends gate tools. On `opencode` 2.4.6 and later, both moments are answered inside the
+  `execute.before` plugin.
 - **It needs a git repository.** Every review reads the work since the commit the plan was
   fixed in.
 

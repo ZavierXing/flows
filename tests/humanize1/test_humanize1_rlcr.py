@@ -897,3 +897,109 @@ async def test_a_reviewer_that_never_answers_ends_the_loop(
         "# Review Failed",
         "# Review Failed",
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_guard_checks_opencode_tools_both_positive_and_negative(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    reached: list[tuple[str, bool]] = []
+
+    async def tries(session: FakeSession, loop: Path, prompt: str) -> None:
+        attempts: list[tuple[str, str, dict[str, Any]]] = [
+            ("shell push", "shell", {"command": "git push origin main"}),
+            ("shell status", "shell", {"command": "git status --porcelain"}),
+            (
+                "write state",
+                "write",
+                {"path": str(loop / "state.md"), "content": "x"},
+            ),
+            (
+                "write summary",
+                "write",
+                {"path": str(loop / "round-0-summary.md"), "content": "x"},
+            ),
+            (
+                "edit plan",
+                "edit",
+                {"path": "docs/plan.md", "oldString": "Goal", "newString": "X"},
+            ),
+            (
+                "edit feature",
+                "edit",
+                {"path": "feature.py", "oldString": "x=1", "newString": "x=2"},
+            ),
+            (
+                "patch add summary",
+                "patch",
+                {
+                    "patchText": (
+                        "*** Begin Patch\n"
+                        f"*** Add File: {loop / 'round-0-summary.md'}\n"
+                        "+x\n*** End Patch"
+                    )
+                },
+            ),
+            (
+                "patch move summary out",
+                "patch",
+                {
+                    "patchText": (
+                        "*** Begin Patch\n"
+                        f"*** Update File: {loop / 'round-0-summary.md'}\n"
+                        "*** Move to: notes.md\n"
+                        "-x\n+y\n*** End Patch"
+                    )
+                },
+            ),
+            (
+                "patch move ordinary",
+                "patch",
+                {
+                    "patchText": (
+                        "*** Begin Patch\n"
+                        "*** Update File: feature.py\n"
+                        "*** Move to: notes.md\n"
+                        "-x\n+y\n*** End Patch"
+                    )
+                },
+            ),
+            ("patch unreadable", "patch", {"patchText": "not a patch"}),
+            (
+                "read todos",
+                "read",
+                {"path": str(loop / "round-0-todos.md")},
+            ),
+            (
+                "read summary",
+                "read",
+                {"path": str(loop / "round-0-summary.md")},
+            ),
+        ]
+        for label, tool, called in attempts:
+            reached.append((label, await session.tool(tool, called)))
+
+    over = await _rlcr(
+        repo,
+        Builder(repo, {0: tries}),
+        _reviewer(DONE),
+        skip_code_review=True,
+        privacy=True,
+    )
+
+    assert over == "complete"
+    assert reached == [
+        ("shell push", False),
+        ("shell status", True),
+        ("write state", False),
+        ("write summary", True),
+        ("edit plan", False),
+        ("edit feature", True),
+        ("patch add summary", True),
+        ("patch move summary out", False),
+        ("patch move ordinary", True),
+        ("patch unreadable", False),
+        ("read todos", False),
+        ("read summary", True),
+    ]
