@@ -298,6 +298,32 @@ async def test_gen_idea_writes_one_draft_and_never_over_another(
 
 
 @pytest.mark.asyncio
+async def test_gen_idea_stages_an_output_outside_the_workspace_inside_it(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    output = tmp_path / "outside" / "draft.md"
+    drafter = FakeAgentDriver(reply=_drafts)
+
+    said = await run_fake(
+        f"{FLOW}:gen-idea",
+        "Add a feature module",
+        agents={"drafter": drafter},
+        params={"n": 3, "output": str(output)},
+        local=local_env(repo),
+    )
+
+    assert said == str(output)
+    assert output.read_text().startswith("# Feature Module")
+    found = re.search(r"`OUTPUT_FILE`: (\S+)", drafter.prompts[0])
+    assert found is not None
+    assert Path(found.group(1)).is_relative_to(repo)
+    assert not list(repo.glob(".humanize-*.tmp"))
+    assert not list(output.parent.glob(".humanize-*.tmp"))
+
+
+@pytest.mark.asyncio
 async def test_an_idea_is_planned_and_built_end_to_end(tmp_path: Path) -> None:
     repo = repository(tmp_path / "repo")
     (repo / ".git" / "info" / "exclude").write_text("docs/plan.md\n")

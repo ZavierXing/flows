@@ -25,6 +25,8 @@ from tests.humanize1.humanize1_kit import FLOW
 
 sys.path[:0] = [str(FLOW), str(FLOW.parent)]
 
+from _humanize1 import planning  # noqa: E402
+
 import humanize1  # noqa: E402
 
 RELEVANT = json.dumps({"relevant": True, "why": "the draft belongs here"})
@@ -418,6 +420,40 @@ def test_default_planning_budgets_are_finite() -> None:
     assert config.turn_retries == 1
 
 
+def test_planning_prompts_require_closeable_tasks_and_bounded_compatibility() -> None:
+    template = planning.GEN_PLAN_TEMPLATE
+    assert "### Task Sizing and Execution Policy" in template
+    assert "independently closeable contract slice" in template
+    assert "unreleased intermediate formats" in template
+    assert "default two rounds" in template
+    assert "thin vertical slice" in template
+
+    candidate = planning.GEN_PLAN_CANDIDATE
+    assert "### Task breakdown requirements" in candidate
+    assert "open-ended foundation" in candidate
+    assert "released formats" in candidate
+    assert "finite review budget" in candidate
+    assert "hardening backlog" in candidate
+
+    analysis = planning.GEN_PLAN_ANALYSIS
+    assert "task granularity and closure" in analysis
+    assert "open-ended prerequisite" in analysis
+
+    convergence = planning.GEN_PLAN_CONVERGENCE
+    assert "task granularity and executability" in convergence
+    assert "open-ended foundation task" in convergence
+    assert "task granularity" in convergence
+
+    revision = planning.GEN_PLAN_REVISION
+    assert "open-ended foundation task" in revision
+    assert "schema/format compatibility scope" in revision
+
+    final = planning.GEN_PLAN_FINAL
+    assert "independently closeable contract slice" in final
+    assert "Task Sizing and Execution Policy" in final
+    assert "hardening-backlog rule" in final
+
+
 @pytest.mark.asyncio
 async def test_a_decision_left_pending_stops_the_run_with_the_plan_kept(
     tmp_path: Path,
@@ -568,6 +604,41 @@ async def test_a_planner_that_only_writes_the_file_is_enough(tmp_path: Path) -> 
 
     assert "# Concrete Candidate" in plan.read_text()
     assert "Final Status: `converged`" in plan.read_text()
+
+
+@pytest.mark.asyncio
+async def test_an_output_outside_the_workspace_is_staged_inside_it(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    draft = tmp_path / "draft.md"
+    draft.write_text("A repository-specific draft.")
+    output = tmp_path / "outside" / "plan.md"
+    planner, analyst = _planner(output), _analyst()
+
+    said = await run_fake(
+        humanize1.gen_plan,
+        "make a plan",
+        agents={"planner": planner, "analyst": analyst},
+        params=humanize1.Plan(
+            input=str(draft),
+            output=str(output),
+            alternative_plan_language="chinese",
+            turn_retries=0,
+        ),
+        local=local_env(repo),
+    )
+
+    assert said == str(output)
+    assert "# Concrete Candidate" in output.read_text()
+    variant = output.with_name("plan_zh.md")
+    assert variant.read_text().startswith("译文\n")
+    staged = _staged(planner.prompts[0])
+    assert staged is not None
+    assert staged.is_relative_to(repo)
+    assert not list(repo.glob(".humanize-*.tmp"))
+    assert not list(output.parent.glob(".humanize-*.tmp"))
 
 
 @pytest.mark.asyncio

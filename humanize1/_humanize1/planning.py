@@ -337,6 +337,22 @@ Each task must include exactly one routing tag:
 | task1 | <...> | AC-1 | coding | - |
 | task2 | <...> | AC-2 | analyze | task1 |
 
+### Task Sizing and Execution Policy
+- Every coding task is one independently closeable contract slice; do not bundle multiple \
+subsystems, or an open-ended foundation, into one task.
+- Every task states a finite exit checklist and deterministic test matrix in its description, \
+including the valid cases and rejection cases that constitute signoff.
+- Split storage/schema, input contracts, providers, projection, publication, presentation, and \
+deployment into separate tasks when they are separate deliverables.
+- Include an early thin vertical slice through storage, publication, and presentation with \
+stubbed external data; do not make every later task depend on one broad foundation task.
+- State schema/format freeze and compatibility scope explicitly: support fresh creation and \
+upgrades from released formats unless the task asks otherwise, and do not require compatibility \
+for unreleased intermediate formats.
+- Classify findings as contract blockers or hardening backlog, and give every coding task a \
+finite review budget (default two rounds) with an explicit split, reduce-gate, defer, or \
+re-plan decision when exhausted.
+
 ## Planner-Reviewer Deliberation
 
 ### Agreements
@@ -405,6 +421,11 @@ Read this repository for context: what it is for, how it is built, how it is tes
 files the draft would touch. Then read the draft and critique its assumptions, identify \
 missing requirements, and propose stronger plan directions.
 
+Pay particular attention to task granularity and closure: identify any foundation area that \
+would become an open-ended prerequisite, schema or format churn risks, unbounded validation or \
+hardening that should have a finite policy, and opportunities to split work into thin closeable \
+tasks or an early vertical slice.
+
 Your output MUST follow this format, under these headings and no others:
 
 - `CORE_RISKS:` highest-risk assumptions and potential failure modes
@@ -465,6 +486,39 @@ boundaries, dependencies, and known risks.
    - Are there technical limitations not addressed?
    - Could the design negatively impact existing functionality?
 
+5. **Executability**: Can the work be split into closeable tasks?
+   - Does any task bundle several independent contracts or subsystems into an open-ended \
+foundation?
+   - Does every task have finite exit criteria and a deterministic test matrix?
+   - Are schema/format freeze and compatibility scope explicit, limited to released formats \
+unless requested otherwise?
+   - Is there an early thin vertical slice instead of gating all integration behind one task?
+   - Is there a finite review budget and a rule distinguishing contract blockers from \
+hardening backlog?
+
+### Task breakdown requirements
+
+Apply these while writing the plan:
+
+- Decompose the work into thin, independently verifiable tasks. A task that bundles storage \
+schema, validation, provider behavior, projection, publication, or presentation must be split \
+unless they are one atomic contract that cannot close separately.
+- Do not create a single broad foundation task that every later task depends on. Split it into \
+closeable slices such as storage/compatibility, evidence contract, provider adapters, \
+projection, publication, and presentation; schedule a thin vertical slice through the \
+integration path early using stubbed external data.
+- For every task, write a finite exit checklist and deterministic test matrix in its \
+description (or in the Task Sizing and Execution Policy section), including the required valid \
+cases and rejection cases that constitute signoff.
+- State schema/format freeze and compatibility scope explicitly. Require fresh creation and \
+upgrades only from released formats unless the task asks otherwise; do not require migration \
+compatibility for unreleased intermediate formats.
+- Give every coding task a finite review budget (default two rounds) and state how exhaustion \
+is handled: split the task, reduce the gate to the declared contract, defer hardening, or \
+re-plan. Classify findings as contract blockers or hardening backlog so new hardening probes \
+cannot keep a task open indefinitely.
+- Keep the task table and Task Sizing and Execution Policy aligned with these rules.
+
 ### Exploration Strategy
 
 Inspect directly, or delegate only when your backend offers that capability:
@@ -499,6 +553,14 @@ material changes made for them. Do not restart an open-ended repository audit, r
 points as new blockers, or ask for one more improvement after the implementation contract is \
 reasonable. Use tools only for a concrete fact needed to decide a blocker.
 
+Also review task granularity and executability as part of the plan contract. Put a \
+`REQUIRED_CHANGES` entry when the task breakdown bundles multiple independent contracts or \
+subsystems into one broad open-ended foundation task, lacks a finite exit checklist or \
+deterministic test matrix per task, fails to state schema/format freeze and compatibility \
+scope limited to released formats, omits a finite per-task review budget and a contract-blocker \
+versus hardening-backlog rule, or gives no early thin vertical slice. "Foundation first" alone \
+does not justify an open-ended task.
+
 What was asked for:
 
 {{TASK}}
@@ -518,6 +580,11 @@ What is under `OPTIONAL_IMPROVEMENTS` is yours to take or leave. Keep one concis
 instead of appending the full review or another historical section each round. The matrix names \
 the topic, each position, resolution status (`resolved`, `needs_user_decision`, `deferred`), and \
 the round-to-round delta.
+
+When restructuring tasks, keep each task one closeable contract slice with a finite exit \
+checklist and test matrix, preserve the explicit schema/format compatibility scope, and do not \
+reintroduce an open-ended foundation task or unreleased-format compatibility that the review \
+removed.
 
 Keep the plan the shape it already has, keep the original draft where it is, and do not start \
 the work.
@@ -560,8 +627,16 @@ tests (expected to FAIL). A number the draft stated is a requirement to be met, 
 direction to move in, unless it said otherwise.
 - **Path Boundaries**: the most that would be worth doing, the least that would still be the \
 thing, and what is allowed either way.
-- **Task Breakdown**: every task carries exactly one routing tag, `coding` or `analyze`, and \
-names the AC it serves.
+- **Task Breakdown**: every task carries exactly one routing tag, `coding` or `analyze`, names \
+the AC it serves, and is one independently closeable contract slice with a finite exit \
+checklist and deterministic test matrix. Split any broad foundation task; state schema/format \
+freeze and compatibility scope limited to released formats unless requested otherwise; include \
+the per-task review budget and contract-blocker versus hardening-backlog rule; schedule an \
+early thin vertical slice through the integration path.
+- **Task Sizing and Execution Policy**: filled in, consistent with the task table, covering \
+single-contract task sizing, finite exit criteria, schema/format compatibility, the default \
+two-round budget with exhaustion decision, and the distinction between contract blockers and \
+hardening backlog.
 - **Planner-Reviewer Deliberation**: what was agreed, what was disagreed and how it resolved, and \
 `Convergence Status` set to `{{CONVERGENCE_STATUS}}`.
 

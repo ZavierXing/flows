@@ -673,8 +673,19 @@ async def _partial(env: Here, where: PurePosixPath, why: str) -> None:
     await write(env, where, held)
 
 
+def _staged(env: Here, kind: str = "plan") -> PurePosixPath:
+    """A scratch path inside the workspace, where every role's default fence can write.
+
+    The output itself may be anywhere on disk -- an absolute path outside the repository, for
+    instance -- while an agent with the default `workspace-write` permission may write only
+    its workdir and temporary directories. Stage beneath the workdir and let the flow move
+    the finished file to its destination.
+    """
+    return env.workdir / f".humanize-{kind}-{uuid.uuid4().hex}.tmp"
+
+
 async def _stage(env: Here, where: PurePosixPath) -> PurePosixPath:
-    staged = where.with_name(f".humanize-plan-{uuid.uuid4().hex}.tmp")
+    staged = _staged(env)
     await write(env, staged, await read(env, where) or "")
     return staged
 
@@ -691,17 +702,19 @@ async def _idea(drafter: Agent, env: Here, task: str, config: Idea) -> PurePosix
             f"{where}: output file already exists - choose a different path"
         )
     await _writable(env, where.parent)
+    staged = _staged(env, "idea")
     session = await drafter.spawn()
     asked = render(
         planning.GEN_IDEA,
         N=config.n,
-        OUTPUT_FILE=where,
+        OUTPUT_FILE=staged,
         TEMPLATE=planning.GEN_IDEA_TEMPLATE,
         IDEA_BODY=task,
     )
     for _ in range(_ANSWERING):
         said = await drafter.run(asked, session=session, env=env)
-        if await read(env, where) is not None:
+        if await read(env, staged) is not None:
+            await _promote(env, staged, where)
             return where
         if said.strip():
             raise ValueError(
@@ -939,7 +952,7 @@ async def _plan(turns: _Turns, task: str, draft: PurePosixPath) -> PurePosixPath
     language, code = _language(config.alternative_plan_language)
     if language:
         variant = where.with_name(f"{where.stem}_{code}{where.suffix}")
-        staged = variant.with_name(f".humanize-plan-{uuid.uuid4().hex}.tmp")
+        staged = _staged(env)
         try:
             await _take(
                 turns,

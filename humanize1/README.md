@@ -71,7 +71,9 @@ no code. The run ends when the draft is written.
 The `analyst` first checks the draft is about this repository and lists its risks. The
 `planner` writes the plan in one session; the analyst reviews it, fresh each time, for up to
 three rounds, stopping early once they agree or after two revisions that change nothing
-material. The run ends when the plan is written.
+material. The plan breaks work into independently closeable tasks with finite exit checklists
+and test matrices, states schema/format compatibility scope for released formats, and gives
+each task a finite review budget. The run ends when the plan is written.
 
 A decision the two left `PENDING` fails the run once the plan is written: answer it in the
 file, or run `gen-plan` again with somebody at the prompt to be asked.
